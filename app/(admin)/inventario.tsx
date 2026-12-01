@@ -4,7 +4,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Pantalla } from '@/components/Pantalla';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
+import { Contador } from '@/components/ui/Contador';
 import { Field } from '@/components/ui/Field';
+import { EscanerCodigo } from '@/components/EscanerCodigo';
 import { Badge, Cargando, Notice, ErrorCarga } from '@/components/ui/Feedback';
 import { Card, Columnas, PageHeader } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
@@ -24,9 +26,18 @@ export default function Inventario() {
   const [motivo, setMotivo] = useState('');
   const [msg, setMsg] = useState<{ tipo: 'exito' | 'error' | 'aviso'; texto: string }>();
   const [enviando, setEnviando] = useState(false);
+  const [escaneando, setEscaneando] = useState(false);
 
   const enAlerta = (datos?.productos ?? []).filter((p) => p.enAlerta);
   const nombreDe = (id: string) => datos?.productos.find((p) => p.id === id)?.nombre ?? id;
+
+  // El código leído selecciona el producto de inventario que lo tiene registrado.
+  const alEscanear = (codigo: string) => {
+    setEscaneando(false);
+    const p = datos?.productos.find((x) => x.codigoBarras === codigo.trim());
+    if (p) { setIdProducto(p.id); setMsg({ tipo: 'exito', texto: `Producto seleccionado: ${p.nombre}.` }); }
+    else setMsg({ tipo: 'error', texto: `Ningún producto tiene el código ${codigo}. Regístralo primero en Catálogo.` });
+  };
 
   const guardar = async () => {
     setMsg(undefined);
@@ -67,7 +78,7 @@ export default function Inventario() {
             <Card key={p.id} style={[styles.fila, p.enAlerta && { borderWidth: 1, borderColor: colors.aviso }]}>
               <View style={{ flex: 1, minWidth: 200 }}>
                 <Text style={styles.nombre}>{p.nombre}</Text>
-                <Text style={styles.sub}>Mínimo: {p.stockMinimo}{p.codigoBarras ? ` · ${p.codigoBarras}` : ''}{!p.activo ? ' · deshabilitado' : ''}</Text>
+                <Text style={styles.sub}>Mínimo: {p.stockMinimo}{p.operativo ? ' · operativo' : ''}{p.codigoBarras ? ` · ${p.codigoBarras}` : ''}{!p.activo ? ' · deshabilitado' : ''}</Text>
               </View>
               <Text style={[styles.stock, p.enAlerta && { color: colors.aviso }]}>{p.stock}</Text>
               {p.stock <= 0 ? <Badge tipo="error" texto="Agotado" /> : p.enAlerta ? <Badge tipo="aviso" texto="Stock mínimo" /> : <Badge tipo="exito" texto="OK" />}
@@ -90,6 +101,9 @@ export default function Inventario() {
           <Card>
             <Text style={styles.titulo}>Registrar movimiento</Text>
             <Text style={styles.etiqueta}>Producto</Text>
+            <Button bloque variante="secundario" titulo="Escanear código de barras" onPress={() => setEscaneando(true)} />
+            <View style={{ height: 12 }} />
+            <EscanerCodigo visible={escaneando} onCerrar={() => setEscaneando(false)} onCodigo={alEscanear} />
             <View style={styles.chips}>
               {(datos?.productos ?? []).map((p) => <Chip key={p.id} texto={p.nombre} activo={idProducto === p.id} onPress={() => setIdProducto(p.id)} />)}
             </View>
@@ -97,7 +111,7 @@ export default function Inventario() {
             <View style={styles.chips}>
               {TIPOS.map((t) => <Chip key={t} texto={t === 'ajuste' ? 'ajuste (conteo)' : t} activo={tipo === t} onPress={() => setTipo(t)} />)}
             </View>
-            <Field etiqueta={tipo === 'ajuste' ? 'Existencia real contada' : 'Cantidad'} keyboardType="numeric" value={cantidad} onChangeText={setCantidad} />
+            <Contador etiqueta={tipo === 'ajuste' ? 'Existencia real contada' : 'Cantidad'} value={cantidad} onChangeText={setCantidad} />
             <Field etiqueta="Motivo" placeholder="Ej. Compra a proveedor, merma…" value={motivo} onChangeText={setMotivo} />
             {msg ? <Notice tipo={msg.tipo}>{msg.texto}</Notice> : null}
             <Button bloque titulo="Guardar movimiento" cargando={enviando} onPress={guardar} />

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { colors, radius } from '@/constants/theme';
 
@@ -18,8 +19,13 @@ export function Chip({
   onPress?: () => void;
   deshabilitado?: boolean;
 }) {
+  const escala = useSharedValue(1);
+  const animado = useAnimatedStyle(() => ({ transform: [{ scale: escala.value }] }));
   return (
+    <Animated.View style={animado}>
     <Pressable
+      onPressIn={() => escala.set(withSpring(0.93, { damping: 15, stiffness: 300 }))}
+      onPressOut={() => escala.set(withSpring(1, { damping: 12, stiffness: 220 }))}
       accessibilityRole="button"
       accessibilityState={{ selected: !!activo, disabled: !!deshabilitado }}
       disabled={deshabilitado}
@@ -27,6 +33,7 @@ export function Chip({
       style={[styles.chip, activo && styles.activo, deshabilitado && styles.deshabilitado]}>
       <Text style={[styles.texto, activo && styles.textoActivo]}>{texto}</Text>
     </Pressable>
+    </Animated.View>
   );
 }
 

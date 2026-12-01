@@ -62,6 +62,8 @@ export interface Producto {
   codigoBarras?: string;
   activo: boolean;
   imagen?: ImagenKey;
+  /** Insumo de uso interno (guantes, papel…): se inventaría pero no se vende; su mínimo es siempre 1. */
+  operativo?: boolean;
 }
 
 export type EstadoCita = 'Confirmada' | 'Finalizada' | 'NoShow' | 'Cancelada';
@@ -101,6 +103,8 @@ export interface Promocion {
   /** Último día de vigencia, AAAA-MM-DD (opcional). */
   vigenciaHasta?: string;
   activa: boolean;
+  /** Hasta 4 imágenes: clave de una imagen del sitio (ImagenKey) o foto subida como data URI. */
+  imagenes?: string[];
 }
 
 export type MetodoPago = 'Efectivo' | 'Terminal bancaria' | 'Transferencia';
@@ -123,6 +127,11 @@ export interface Venta {
   total: number;
 }
 
+/** Venta ya registrada, con los datos del cliente para reenviar el ticket. */
+export interface VentaConCliente extends Venta {
+  cliente: { nombre: string; correo?: string; telefono?: string };
+}
+
 export interface MovimientoInventario {
   id: string;
   idProducto: string;
@@ -139,6 +148,8 @@ export interface Configuracion {
   pasoMin: number; // granularidad de horarios
   margenCancelacionHoras: number; // RNB-08
   diasVentana: number; // cuántos días a futuro se puede agendar
+  /** Existencia mínima (alerta) de los productos de venta; los operativos usan siempre 1. */
+  stockMinimoVenta?: number;
 }
 
 export interface Sesion {

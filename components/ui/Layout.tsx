@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { MAX_ANCHO, colors, fonts, radius, shadow } from '@/constants/theme';
 import { useLayout } from '@/hooks/useLayout';
@@ -16,7 +17,8 @@ export function Container({ children, style }: { children: ReactNode; style?: St
 
 /** Tarjeta blanca de bordes redondeados (radio 20 = `card` de la app). */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.tarjeta, style]}>{children}</View>;
+  // Aparece con un fundido y un leve deslizamiento hacia arriba (se respeta "reducir movimiento" del sistema).
+  return <Animated.View entering={FadeInDown.duration(320)} style={[styles.tarjeta, style]}>{children}</Animated.View>;
 }
 
 /** Encabezado de página: sobretítulo morado en mayúsculas + título (patrón de la pantalla de login). */

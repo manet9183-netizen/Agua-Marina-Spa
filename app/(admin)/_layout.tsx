@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
 
-import { BotonSalir } from '@/components/BotonSalir';
+import { MenuAjustes } from '@/components/MenuAjustes';
 import { RutaProtegida } from '@/components/RutaProtegida';
 import { colors } from '@/constants/theme';
 
@@ -14,8 +14,9 @@ export default function AdminLayout() {
     <RutaProtegida rol="admin">
       <Tabs
         screenOptions={{
+          animation: 'fade',
           tabBarActiveTintColor: colors.primario,
-          headerRight: () => <BotonSalir />,
+          headerRight: () => <MenuAjustes />,
           headerTitleStyle: { color: colors.texto },
           tabBarLabelStyle: { fontSize: 10 },
         }}>
@@ -61,6 +62,7 @@ export default function AdminLayout() {
             tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' }} tintColor={color} size={24} />,
           }}
         />
+        <Tabs.Screen name="ajustes" options={{ href: null, title: 'Ajustes' }} />
       </Tabs>
     </RutaProtegida>
   );

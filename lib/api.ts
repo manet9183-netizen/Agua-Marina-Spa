@@ -30,7 +30,7 @@ import { ApiError } from './errors';
 import { modoRemoto } from './config';
 import { http } from './http';
 import { HASH_SENUELO, hashPassword, verificarPassword } from './hash';
-import { getEstado, invalidar, setEstado } from './store';
+import { getEstado, guardarMantenerSesion, invalidar, setEstado } from './store';
 import type {
   Cita,
   Configuracion,
@@ -46,6 +46,7 @@ import type {
   Usuario,
   UsuarioPublico,
   Venta,
+  VentaConCliente,
 } from './types';
 
 // ─────────────────────────── Infraestructura ───────────────────────────
@@ -120,8 +121,9 @@ const FALLOS = new Map<string, { n: number; desde: number }>();
 const MAX_FALLOS = 5;
 const VENTANA_MS = 15 * 60_000;
 
-export function iniciarSesion(correo: string, password: string, rol: Rol) {
-  if (modoRemoto) return http<{ usuario: UsuarioPublico }>('/auth/login', { metodo: 'POST', cuerpo: { correo, password, rol } }).then((r) => sesionRemota(r.usuario));
+export function iniciarSesion(correo: string, password: string, rol: Rol, recordar = false) {
+  guardarMantenerSesion(recordar);
+  if (modoRemoto) return http<{ usuario: UsuarioPublico }>('/auth/login', { metodo: 'POST', cuerpo: { correo, password, rol, recordar } }).then((r) => sesionRemota(r.usuario));
   return llamar(async () => {
     const clave = correo.trim().toLowerCase();
     const f = FALLOS.get(clave);
@@ -247,7 +249,9 @@ export interface DatosProducto {
   categoria: string;
   precio: number;
   stock: number; // solo se usa al crear (existencia inicial)
-  stockMinimo: number;
+  /** Insumo de uso interno: se decide al crear. Su precio es 0 y su mínimo 1; el mínimo del resto sale de Ajustes. */
+  operativo?: boolean;
+  stockMinimo?: number;
   codigoBarras?: string;
 }
 
@@ -286,7 +290,7 @@ export function guardarElementoCatalogo(datos: DatosServicio | DatosProducto) {
         });
       }
     } else {
-      if (datos.stock < 0 || datos.stockMinimo < 0) {
+      if (datos.stock < 0) {
         throw new ApiError(400, 'Existencias y mínimo deben ser mayores o iguales a 0.', { campo: 'stock' });
       }
       const codigo = datos.codigoBarras?.trim() || undefined;
@@ -294,14 +298,16 @@ export function guardarElementoCatalogo(datos: DatosServicio | DatosProducto) {
         throw new ApiError(400, 'Ese código de barras ya existe en otro producto.', { campo: 'codigoBarras' });
       }
       const existente = datos.id ? s.productos.find((x) => x.id === datos.id) : undefined;
+      const operativo = existente ? !!existente.operativo : !!datos.operativo;
+      const stockMinimo = operativo ? 1 : s.configuracion.stockMinimoVenta ?? 3;
       if (existente) {
         // En edición NO se toca el stock: el stock solo cambia con movimientos (ALG-11).
         Object.assign(existente, {
           nombre: datos.nombre.trim(),
           descripcion: datos.descripcion.trim(),
           categoria: datos.categoria.trim(),
-          precio: datos.precio,
-          stockMinimo: datos.stockMinimo,
+          precio: operativo ? 0 : datos.precio,
+          stockMinimo,
           codigoBarras: codigo,
         });
       } else {
@@ -310,9 +316,10 @@ export function guardarElementoCatalogo(datos: DatosServicio | DatosProducto) {
           nombre: datos.nombre.trim(),
           descripcion: datos.descripcion.trim(),
           categoria: datos.categoria.trim(),
-          precio: datos.precio,
+          precio: operativo ? 0 : datos.precio,
           stock: datos.stock,
-          stockMinimo: datos.stockMinimo,
+          stockMinimo,
+          operativo,
           codigoBarras: codigo,
           activo: true,
         };
@@ -560,6 +567,7 @@ export interface DatosCitaAdmin {
  * No exige cuestionario: ese requisito aplica cuando la clienta reserva por sí misma.
  */
 export function agendarCitaAdmin(d: DatosCitaAdmin) {
+  if (modoRemoto) return mutar(http<{ cita: Cita }>('/citas/admin', { metodo: 'POST', cuerpo: d }).then((r) => r.cita));
   return llamar(() => {
     const s = copiar();
     exigirSesion(s, 'admin');
@@ -596,6 +604,7 @@ export function agendarCitaAdmin(d: DatosCitaAdmin) {
 
 /** Promociones (solo administradora). */
 export function obtenerPromociones() {
+  if (modoRemoto) return http<{ promociones: Promocion[] }>('/promociones').then((r) => r.promociones);
   return llamar<Promocion[]>(() => {
     const s = getEstado();
     exigirSesion(s, 'admin');
@@ -611,10 +620,12 @@ export interface DatosPromocion {
   precioAntes?: number;
   idServicio?: string;
   vigenciaHasta?: string;
+  imagenes?: string[];
 }
 
 /** Alta y edición de promoción. */
 export function guardarPromocion(d: DatosPromocion) {
+  if (modoRemoto) return mutar(http<void>('/promociones', { metodo: 'POST', cuerpo: d }));
   return llamar(() => {
     const s = copiar();
     exigirSesion(s, 'admin');
@@ -622,7 +633,7 @@ export function guardarPromocion(d: DatosPromocion) {
     if (!(d.precio >= 0)) throw new ApiError(400, 'El precio no puede ser negativo.', { campo: 'precio' });
     if (d.precioAntes !== undefined && !(d.precioAntes >= d.precio)) throw new ApiError(400, 'El precio anterior debe ser mayor o igual al precio de la promoción.', { campo: 'precioAntes' });
     if (d.vigenciaHasta && !/^\d{4}-\d{2}-\d{2}$/.test(d.vigenciaHasta)) throw new ApiError(400, 'La vigencia debe tener formato AAAA-MM-DD.', { campo: 'vigenciaHasta' });
-    const campos = { titulo: d.titulo.trim(), descripcion: d.descripcion.trim(), precio: d.precio, precioAntes: d.precioAntes, idServicio: d.idServicio || undefined, vigenciaHasta: d.vigenciaHasta || undefined };
+    const campos = { titulo: d.titulo.trim(), descripcion: d.descripcion.trim(), precio: d.precio, precioAntes: d.precioAntes, idServicio: d.idServicio || undefined, vigenciaHasta: d.vigenciaHasta || undefined, imagenes: d.imagenes ?? [] };
     const existente = d.id ? s.promociones.find((x) => x.id === d.id) : undefined;
     if (existente) Object.assign(existente, campos);
     else s.promociones.push({ id: nuevoId('prm'), activa: true, ...campos });
@@ -631,12 +642,24 @@ export function guardarPromocion(d: DatosPromocion) {
 }
 
 export function cambiarPromocionActiva(id: string, activa: boolean) {
+  if (modoRemoto) return mutar(http<void>(`/promociones/${encodeURIComponent(id)}/activa`, { metodo: 'PATCH', cuerpo: { activa } }));
   return llamar(() => {
     const s = copiar();
     exigirSesion(s, 'admin');
     const p = s.promociones.find((x) => x.id === id);
     if (!p) throw new ApiError(404, 'Promoción no encontrada.');
     p.activa = activa;
+    setEstado(s);
+  });
+}
+
+/** Borra una promoción (no tiene historial que conservar, a diferencia de servicios y productos). */
+export function borrarPromocion(id: string) {
+  if (modoRemoto) return mutar(http<void>(`/promociones/${encodeURIComponent(id)}`, { metodo: 'DELETE' }));
+  return llamar(() => {
+    const s = copiar();
+    exigirSesion(s, 'admin');
+    s.promociones = s.promociones.filter((x) => x.id !== id);
     setEstado(s);
   });
 }
@@ -686,6 +709,7 @@ export function registrarVenta(datos: DatosVenta) {
       if (l.tipo === 'producto') {
         const p = s.productos.find((x) => x.id === l.idItem && x.activo);
         if (!p) throw new ApiError(404, 'Producto no encontrado.');
+        if (p.operativo) throw new ApiError(409, `"${p.nombre}" es de uso operativo y no se vende.`);
         if (p.stock <= 0 || l.cantidad > p.stock) {
           throw new ApiError(409, `Sin existencias suficientes de "${p.nombre}" (disponibles: ${p.stock}).`, {
             idProducto: p.id,
@@ -724,6 +748,23 @@ export function registrarVenta(datos: DatosVenta) {
       .map((l) => s.productos.find((p) => p.id === l.idItem)!)
       .filter((p) => p.stock <= p.stockMinimo);
     return { venta, alertas };
+  });
+}
+
+/** Ventas de los últimos `dias` días (para generar o reenviar tickets), la más reciente primero. */
+export function obtenerVentasRecientes(dias = 30) {
+  if (modoRemoto) return http<{ ventas: VentaConCliente[] }>(`/ventas?dias=${dias}`).then((r) => r.ventas);
+  return llamar<VentaConCliente[]>(() => {
+    const s = getEstado();
+    exigirSesion(s, 'admin');
+    const desde = Date.now() - dias * 86_400_000;
+    return s.ventas
+      .filter((v) => new Date(v.fecha).getTime() >= desde)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha))
+      .map((v) => {
+        const u = s.usuarios.find((x) => x.id === v.idUsuario);
+        return { ...v, cliente: u ? { nombre: `${u.nombre} ${u.apellido}`.trim(), correo: u.correo, telefono: u.telefono } : { nombre: v.nombreCliente ?? 'Cliente de mostrador' } };
+      });
   });
 }
 
@@ -773,6 +814,7 @@ export function actualizarConfiguracion(cfg: Partial<Configuracion>) {
     const s = copiar();
     exigirSesion(s, 'admin');
     s.configuracion = { ...s.configuracion, ...cfg };
+    if (cfg.stockMinimoVenta !== undefined) s.productos.filter((p) => !p.operativo).forEach((p) => { p.stockMinimo = cfg.stockMinimoVenta!; });
     setEstado(s);
   });
 }

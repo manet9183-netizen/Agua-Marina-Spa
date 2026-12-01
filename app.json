@@ -27,6 +27,18 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Agua Marina usa tus fotos para ilustrar las promociones."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Agua Marina usa la cámara para escanear el código de barras de los productos."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",

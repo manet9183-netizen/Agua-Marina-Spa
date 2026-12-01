@@ -104,6 +104,8 @@ export const loginStyles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
     marginVertical: 10,
   },
   checkboxText: {

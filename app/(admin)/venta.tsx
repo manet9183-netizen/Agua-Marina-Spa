@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { EscanerCodigo } from '@/components/EscanerCodigo';
+import { Icono } from '@/components/Icono';
 import { Pantalla } from '@/components/Pantalla';
+import { TicketModal } from '@/components/TicketModal';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Field } from '@/components/ui/Field';
@@ -9,15 +12,16 @@ import { Cargando, Notice } from '@/components/ui/Feedback';
 import { Card, Columnas, PageHeader } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
 import { useAsync } from '@/hooks/useAsync';
-import { ApiError, obtenerCatalogo, registrarVenta } from '@/lib/api';
+import { ApiError, obtenerCatalogo, obtenerVentasRecientes, registrarVenta } from '@/lib/api';
 import { dinero } from '@/lib/format';
 import { useDb } from '@/lib/store';
-import type { MetodoPago, Producto, Venta } from '@/lib/types';
+import type { MetodoPago, Producto, Venta, VentaConCliente } from '@/lib/types';
 
 /**
  * INT-08 · Punto de venta (CU-05, ENT-07, SAL-06; RF-M04-01/02/04, RNB-03/07).
  *  - El cobro ocurre FUERA del sistema (efectivo, terminal o transferencia): aquí
- *    solo se registra qué se vendió, a quién y cómo se pagó. No hay ticket.
+ *    solo se registra qué se vendió, a quién y cómo se pagó. Al registrar se genera un ticket que se
+ *    puede mandar por WhatsApp o correo (o no enviar) y volver a generar de las ventas de 30 días.
  *  - Búsqueda por nombre o código de barras. NOTA: la lectura con la cámara del
  *    teléfono (RNF-02) es una función de la app móvil; en web se acepta teclear el
  *    código o usar un lector USB (que "teclea" el código y envía Enter).
@@ -45,6 +49,10 @@ export default function PuntoDeVenta() {
   const [error, setError] = useState<string>();
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState<{ venta: Venta; alertas: Producto[] } | null>(null);
+  const [escaneando, setEscaneando] = useState(false);
+  // Ticket abierto: la venta recién hecha o una de las recientes. `cliente` y `correo` salen de lo capturado.
+  const [ticket, setTicket] = useState<{ venta: Venta; cliente?: string; correo?: string; telefono?: string } | null>(null);
+  const [verRecientes, setVerRecientes] = useState(false);
 
   const q = busqueda.trim().toLowerCase();
   const coincidencias = !datos || !q
@@ -53,6 +61,14 @@ export default function PuntoDeVenta() {
         ...datos.productos.filter((p) => p.nombre.toLowerCase().includes(q) || p.codigoBarras === busqueda.trim()).map((p) => ({ tipo: 'producto' as const, id: p.id, nombre: p.nombre, precio: p.precio, tope: p.stock, agotado: p.agotado })),
         ...datos.servicios.filter((s) => s.nombre.toLowerCase().includes(q)).map((s) => ({ tipo: 'servicio' as const, id: s.id, nombre: s.nombre, precio: s.precio, tope: undefined, agotado: false })),
       ].slice(0, 8);
+
+  // El código leído con la cámara agrega el producto directamente (los operativos no están en este catálogo).
+  const alEscanear = (codigo: string) => {
+    setEscaneando(false);
+    const p = datos?.productos.find((x) => x.codigoBarras === codigo.trim());
+    if (!p) return setError(`Ningún producto de venta tiene el código ${codigo}.`);
+    agregar({ tipo: 'producto', id: p.id, nombre: p.nombre, precio: p.precio, tope: p.stock, agotado: p.agotado });
+  };
 
   const agregar = (c: (typeof coincidencias)[number]) => {
     if (c.agotado) return setError(`"${c.nombre}" está agotado: no se puede vender (RNB-07).`);
@@ -87,6 +103,7 @@ export default function PuntoDeVenta() {
         nombreCliente: nombre,
       });
       setResultado(r);
+      setTicket({ venta: r.venta, cliente: nombre.trim() || undefined, correo: correo.trim() || undefined });
       setLineas([]);
       setCorreo('');
       setNombre('');
@@ -110,7 +127,8 @@ export default function PuntoDeVenta() {
           {resultado.alertas.map((p) => (
             <Notice key={p.id} tipo="aviso">Alerta de stock mínimo: «{p.nombre}» quedó con {p.stock} (mínimo {p.stockMinimo}). Revisa Inventario.</Notice>
           ))}
-          <View style={{ alignSelf: 'flex-start' }}>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Button compacto titulo="Ticket" icono={(c) => <Icono ios="receipt" material="receipt_long" color={c} size={16} />} onPress={() => setTicket({ venta: resultado.venta })} />
             <Button compacto variante="secundario" titulo="Nueva venta" onPress={() => setResultado(null)} />
           </View>
         </Card>
@@ -119,6 +137,8 @@ export default function PuntoDeVenta() {
       <Columnas gap={20}>
         <View style={{ flex: 1, alignSelf: 'stretch', gap: 12 }}>
           <Card>
+            <Button bloque variante="secundario" titulo="Escanear código de barras" icono={(c) => <Icono ios="barcode.viewfinder" material="qr_code_scanner" color={c} size={20} />} onPress={() => setEscaneando(true)} />
+            <View style={{ height: 12 }} />
             <Field etiqueta="Buscar producto o servicio (nombre o código de barras)" placeholder="Ej. Crema, 7501234567890…" value={busqueda} onChangeText={setBusqueda} autoCapitalize="none" />
             {cargando && !datos ? <Cargando /> : null}
             <View style={{ gap: 8 }}>
@@ -166,6 +186,20 @@ export default function PuntoDeVenta() {
           </Card>
         </View>
       </Columnas>
+
+      <View style={{ marginTop: 20, gap: 12 }}>
+        <Button
+          bloque
+          variante="secundario"
+          titulo={verRecientes ? 'Ocultar ventas de los últimos 30 días' : 'Tickets de los últimos 30 días'}
+          icono={(c) => <Icono ios="receipt" material="receipt_long" color={c} size={20} />}
+          onPress={() => setVerRecientes((v) => !v)}
+        />
+        {verRecientes ? <VentasRecientes revision={db.revision} onTicket={(v) => setTicket({ venta: v, cliente: v.cliente.nombre, correo: v.cliente.correo, telefono: v.cliente.telefono })} /> : null}
+      </View>
+
+      <EscanerCodigo visible={escaneando} onCerrar={() => setEscaneando(false)} onCodigo={alEscanear} />
+      <TicketModal key={ticket?.venta.id} venta={ticket?.venta ?? null} cliente={ticket?.cliente} correoInicial={ticket?.correo} telefonoInicial={ticket?.telefono} onCerrar={() => setTicket(null)} />
     </Pantalla>
   );
 }
@@ -179,3 +213,28 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 },
   total: { fontSize: 24, fontWeight: 'bold', color: colors.primario, marginVertical: 10 },
 });
+
+/** Ventas de los últimos 30 días: sirven para generar el ticket de quien no lo quiso en el momento. */
+function VentasRecientes({ revision, onTicket }: { revision: number; onTicket: (v: VentaConCliente) => void }) {
+  const { datos, cargando, error, recargar } = useAsync(() => obtenerVentasRecientes(30), [revision]);
+  if (cargando && !datos) return <Cargando />;
+  if (error) return <Notice tipo="error">{error}</Notice>;
+  if (!datos?.length) return <Notice tipo="info">No hay ventas en los últimos 30 días.</Notice>;
+  return (
+    <Card>
+      {datos.map((v) => (
+        <View key={v.id} style={styles.fila}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.nombre}>{v.cliente.nombre}</Text>
+            <Text style={styles.sub}>
+              {new Date(v.fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · {v.lineas.length} artículo(s) · {v.metodoPago}
+            </Text>
+          </View>
+          <Text style={styles.nombre}>{dinero(v.total)}</Text>
+          <Button compacto variante="secundario" titulo="Ticket" icono={(c) => <Icono ios="receipt" material="receipt_long" color={c} size={16} />} onPress={() => onTicket(v)} />
+        </View>
+      ))}
+      <Text style={[styles.sub, { marginTop: 8 }]} onPress={recargar}>Actualizar</Text>
+    </Card>
+  );
+}

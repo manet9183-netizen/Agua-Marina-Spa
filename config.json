@@ -1,0 +1,4 @@
+{
+  "_nota": "Variables locales de la app. apiUrl = dirección de la API (en un teléfono real usa la IP de tu computadora, no localhost). Vacío = modo demostración. EXPO_PUBLIC_API_URL, si existe, tiene prioridad.",
+  "apiUrl": "http://192.168.100.94:4000"
+}

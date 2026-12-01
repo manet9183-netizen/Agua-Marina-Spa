@@ -4,7 +4,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Pantalla } from '@/components/Pantalla';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
+import { Icono } from '@/components/Icono';
+import { Contador } from '@/components/ui/Contador';
 import { Field } from '@/components/ui/Field';
+import { EscanerCodigo } from '@/components/EscanerCodigo';
 import { Badge, Cargando, Notice, ErrorCarga } from '@/components/ui/Feedback';
 import { Card, Columnas, PageHeader } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
@@ -12,6 +15,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { ApiError, cambiarActivo, guardarElementoCatalogo, obtenerCatalogo } from '@/lib/api';
 import { dinero, duracion } from '@/lib/format';
 import { useDb } from '@/lib/store';
+import { useSession } from '@/hooks/useSession';
 import type { Producto, Servicio } from '@/lib/types';
 import { hayErrores, validarEntero, validarPrecio, type Errores } from '@/lib/validation';
 
@@ -21,11 +25,15 @@ import { hayErrores, validarEntero, validarPrecio, type Errores } from '@/lib/va
  * elegir "Servicio" desaparecen existencia/mínimo/código y aparece "Duración".
  *  - La categoría es texto libre (sin tabla aparte), como pide el diseño.
  *  - Deshabilitar NO borra: es baja lógica con un interruptor en la lista.
+ *  - El tipo (servicio o producto) se fija al elegir "+ Nuevo …": el formulario no deja cambiarlo.
+ *  - Producto "operativo" (guantes, papel, jabón…): se inventaría pero no se vende. Se marca con el botón de
+ *    prohibido junto al precio al crearlo; su precio es 0 y avisa cuando queda 1. El stock mínimo del resto
+ *    NO se edita aquí: se cambia en Ajustes.
  *  - En EDICIÓN no se modifica la existencia (solo con movimientos, en Inventario),
  *    para que el kárdex siempre cuadre.
  */
 type Tipo = 'servicio' | 'producto';
-type Campo = 'nombre' | 'precio' | 'categoria' | 'duracion' | 'stock' | 'minimo' | 'codigo';
+type Campo = 'nombre' | 'precio' | 'categoria' | 'duracion' | 'stock' | 'codigo';
 interface Form {
   id?: string;
   tipo: Tipo;
@@ -35,10 +43,10 @@ interface Form {
   precio: string;
   duracion: string;
   stock: string;
-  minimo: string;
   codigo: string;
+  operativo: boolean;
 }
-const vacio = (tipo: Tipo): Form => ({ tipo, nombre: '', descripcion: '', categoria: '', precio: '', duracion: '60', stock: '0', minimo: '3', codigo: '' });
+const vacio = (tipo: Tipo): Form => ({ tipo, nombre: '', descripcion: '', categoria: '', precio: '', duracion: '60', stock: '0', codigo: '', operativo: false });
 
 export default function GestionCatalogo() {
   const db = useDb();
@@ -64,7 +72,7 @@ export default function GestionCatalogo() {
       precio: String(el.precio),
       duracion: 'duracionMin' in el ? String(el.duracionMin) : '60',
       stock: 'stock' in el ? String(el.stock) : '0',
-      minimo: 'stockMinimo' in el ? String(el.stockMinimo) : '3',
+      operativo: 'operativo' in el ? !!el.operativo : false,
       codigo: 'codigoBarras' in el ? el.codigoBarras ?? '' : '',
     });
 
@@ -90,9 +98,10 @@ export default function GestionCatalogo() {
               <View style={{ flex: 1, gap: 2, minWidth: 200 }}>
                 <Text style={styles.nombre}>{el.nombre}</Text>
                 <Text style={styles.sub}>
-                  {el.categoria} · {dinero(el.precio)}
+                  {el.categoria}{'operativo' in el && el.operativo ? '' : ` · ${dinero(el.precio)}`}
                   {'duracionMin' in el ? ` · ${duracion(el.duracionMin)}` : ` · stock ${'stock' in el ? el.stock : ''}`}
                 </Text>
+                {'operativo' in el && el.operativo ? <Badge tipo="info" texto="Operativo · no se vende" /> : null}
                 {!el.activo ? <Badge tipo="aviso" texto="Deshabilitado" /> : null}
               </View>
               <View style={styles.chips}>
@@ -126,6 +135,8 @@ function Formulario({ inicial, onCancelar, onGuardado }: { inicial: Form; onCanc
   const [err, setErr] = useState<Errores<Campo>>({});
   const [errorApi, setErrorApi] = useState<string>();
   const [cargando, setCargando] = useState(false);
+  const [escaneando, setEscaneando] = useState(false);
+  const { configuracion } = useSession();
   const esServicio = f.tipo === 'servicio';
   const editando = !!f.id;
   const set = (k: keyof Form) => (v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -135,20 +146,19 @@ function Formulario({ inicial, onCancelar, onGuardado }: { inicial: Form; onCanc
     const e: Errores<Campo> = {
       nombre: f.nombre.trim() ? (f.nombre.length > 100 ? 'Máximo 100 caracteres.' : undefined) : 'El nombre es obligatorio.',
       categoria: f.categoria.trim() ? undefined : 'La categoría es obligatoria.',
-      precio: validarPrecio(f.precio),
+      precio: !esServicio && f.operativo ? undefined : validarPrecio(f.precio),
       duracion: esServicio ? validarEntero(f.duracion, 'La duración', 1) : undefined,
       stock: !esServicio && !editando ? validarEntero(f.stock, 'La existencia inicial') : undefined,
-      minimo: !esServicio ? validarEntero(f.minimo, 'El stock mínimo') : undefined,
     };
     setErr(e);
     if (hayErrores(e)) return;
     setCargando(true);
     try {
-      const base = { id: f.id, nombre: f.nombre, descripcion: f.descripcion, categoria: f.categoria, precio: Number(f.precio) };
+      const base = { id: f.id, nombre: f.nombre, descripcion: f.descripcion, categoria: f.categoria, precio: !esServicio && f.operativo ? 0 : Number(f.precio) };
       await guardarElementoCatalogo(
         esServicio
           ? { tipo: 'servicio', ...base, duracionMin: Number(f.duracion) }
-          : { tipo: 'producto', ...base, stock: Number(f.stock), stockMinimo: Number(f.minimo), codigoBarras: f.codigo },
+          : { tipo: 'producto', ...base, stock: Number(f.stock), operativo: f.operativo, codigoBarras: f.codigo },
       );
       onGuardado(`${esServicio ? 'Servicio' : 'Producto'} guardado correctamente.`);
     } catch (ex) {
@@ -162,24 +172,40 @@ function Formulario({ inicial, onCancelar, onGuardado }: { inicial: Form; onCanc
   return (
     <Card>
       <Text style={styles.titulo}>{editando ? 'Editar' : 'Nuevo'} {esServicio ? 'servicio' : 'producto'}</Text>
-      {!editando ? (
-        <View style={[styles.chips, { marginBottom: 12 }]}>
-          <Chip texto="Servicio" activo={esServicio} onPress={() => setF({ ...f, tipo: 'servicio' })} />
-          <Chip texto="Producto" activo={!esServicio} onPress={() => setF({ ...f, tipo: 'producto' })} />
-        </View>
-      ) : null}
       {errorApi ? <Notice tipo="error">{errorApi}</Notice> : null}
       <Field etiqueta="Nombre" value={f.nombre} onChangeText={set('nombre')} error={err.nombre} maxLength={100} />
       <Field etiqueta="Descripción" multiline value={f.descripcion} onChangeText={set('descripcion')} />
       <Field etiqueta="Categoría" value={f.categoria} onChangeText={set('categoria')} error={err.categoria} ayuda="Texto libre; si es nueva se crea al guardar." />
-      <Field etiqueta="Precio (MXN)" keyboardType="decimal-pad" value={f.precio} onChangeText={set('precio')} error={err.precio} />
+      {!esServicio && f.operativo ? (
+        <View style={styles.operativo}>
+          <Icono ios="nosign" material="block" color={colors.peligro} size={22} />
+          <Text style={styles.operativoTexto}>Producto operativo: se inventaría pero no se vende.</Text>
+        </View>
+      ) : (
+        <Field etiqueta="Precio (MXN)" keyboardType="decimal-pad" value={f.precio} onChangeText={set('precio')} error={err.precio} />
+      )}
+      {!esServicio && !editando ? (
+        <Button
+          bloque
+          variante={f.operativo ? 'peligro' : 'secundario'}
+          titulo={f.operativo ? 'Operativo (no se vende) · quitar' : 'Marcar como no se vende (operativo)'}
+          icono={(c) => <Icono ios="nosign" material="block" color={c} size={18} />}
+          onPress={() => setF((p) => ({ ...p, operativo: !p.operativo, precio: p.operativo ? p.precio : '' }))}
+        />
+      ) : null}
+      {!esServicio && !editando ? <View style={{ height: 15 }} /> : null}
       {esServicio ? (
         <Field etiqueta="Duración (minutos)" keyboardType="numeric" value={f.duracion} onChangeText={set('duracion')} error={err.duracion} />
       ) : (
         <>
-          {!editando ? <Field etiqueta="Existencia inicial" keyboardType="numeric" value={f.stock} onChangeText={set('stock')} error={err.stock} /> : null}
-          <Field etiqueta="Stock mínimo" keyboardType="numeric" value={f.minimo} onChangeText={set('minimo')} error={err.minimo} />
           <Field etiqueta="Código de barras (opcional)" value={f.codigo} onChangeText={set('codigo')} error={err.codigo} maxLength={50} />
+          <Button bloque variante="secundario" titulo="Escanear código de barras" onPress={() => setEscaneando(true)} />
+          <View style={{ height: 15 }} />
+          {!editando ? <Contador etiqueta="Existencia inicial (piezas contadas)" value={f.stock} onChangeText={set('stock')} error={err.stock} /> : null}
+          <Text style={styles.ayuda}>
+            {f.operativo ? 'Avisa cuando quede 1 pieza.' : `Avisa cuando queden ${configuracion.stockMinimoVenta ?? 3} o menos. Se cambia en Ajustes → Stock mínimo.`}
+          </Text>
+          <EscanerCodigo visible={escaneando} onCerrar={() => setEscaneando(false)} onCodigo={(c) => { set('codigo')(c.trim()); setEscaneando(false); }} />
         </>
       )}
       <Button bloque titulo="Guardar" cargando={cargando} onPress={guardar} />
@@ -195,4 +221,7 @@ const styles = StyleSheet.create({
   nombre: { fontSize: 15, fontWeight: 'bold', color: colors.texto },
   sub: { fontSize: 12, color: colors.textoSecundario },
   titulo: { fontSize: 18, fontWeight: 'bold', color: colors.texto, marginBottom: 12 },
+  operativo: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.peligroFondo, borderRadius: 12, padding: 12, marginBottom: 15 },
+  operativoTexto: { flex: 1, color: colors.peligro, fontSize: 13, fontWeight: '600' },
+  ayuda: { fontSize: 12, color: colors.textoTenue, marginBottom: 15 },
 });

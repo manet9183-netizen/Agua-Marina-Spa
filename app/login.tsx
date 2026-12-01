@@ -1,9 +1,12 @@
 import { Redirect, useRouter } from 'expo-router';
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Casilla } from '@/components/ui/Casilla';
 import { loginStyles as styles } from '@/constants/Styles/login.styles';
 import { useSession } from '@/hooks/useSession';
 import { ApiError, iniciarSesion } from '@/lib/api';
+import { modoRemoto } from '@/lib/config';
 import { CUENTA_DEMO_ADMIN } from '@/lib/seed';
 import { validarCorreo } from '@/lib/validation';
 
@@ -13,6 +16,7 @@ export default function Login() {
   const [correo, setCorreo] = useState('');
   const [password, setPassword] = useState('');
   const [ver, setVer] = useState(false);
+  const [mantener, setMantener] = useState(false);
   const [error, setError] = useState<string>();
   const [cargando, setCargando] = useState(false);
 
@@ -25,7 +29,7 @@ export default function Login() {
     if (!password) return setError('Escribe tu contraseña.');
     setCargando(true);
     try {
-      await iniciarSesion(correo, password, 'admin');
+      await iniciarSesion(correo, password, 'admin', mantener);
       router.replace('/agenda');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo iniciar sesión.');
@@ -35,13 +39,14 @@ export default function Login() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <View style={styles.header}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#121212' }} behavior="padding">
+    <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 48 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <Animated.View entering={FadeInDown.duration(600)} style={styles.header}>
         <Text style={styles.logoText}>AGUA MARINA SPA</Text>
         <Text style={styles.heroTitle}>Todo lo que necesitas, en un solo lugar.</Text>
-      </View>
+      </Animated.View>
 
-      <View style={styles.card}>
+      <Animated.View entering={FadeInUp.duration(600).delay(150)} style={styles.card}>
         <Text style={styles.subtitle}>BIENVENIDA DE NUEVO</Text>
         <Text style={styles.title}>Inicia sesión</Text>
         <Text style={styles.description}>Administra citas, productos, inventario y promociones.</Text>
@@ -82,7 +87,7 @@ export default function Login() {
         </View>
 
         <View style={styles.rowOptions}>
-          <Text style={styles.checkboxText}>☑ Recordarme</Text>
+          <Casilla texto="Mantener sesión iniciada" marcada={mantener} onChange={setMantener} />
           <Text style={styles.linkText}>¿Olvidaste tu contraseña?</Text>
         </View>
 
@@ -91,15 +96,16 @@ export default function Login() {
         </Pressable>
 
         {/* Solo mientras no exista servidor: acceso rápido a la cuenta de demostración. */}
-        <Pressable
+        {!modoRemoto ? <Pressable
           onPress={() => {
             setCorreo(CUENTA_DEMO_ADMIN.correo);
             setPassword(CUENTA_DEMO_ADMIN.password);
           }}
           style={{ marginTop: 16, alignItems: 'center' }}>
           <Text style={styles.linkText}>Rellenar cuenta demo</Text>
-        </Pressable>
-      </View>
+        </Pressable> : null}
+      </Animated.View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }

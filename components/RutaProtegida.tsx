@@ -2,9 +2,8 @@ import { Redirect } from 'expo-router';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { Pantalla } from '@/components/Pantalla';
+import { PantallaCarga } from '@/components/PantallaCarga';
 import { PaginaError } from '@/components/PaginaError';
-import { Cargando } from '@/components/ui/Feedback';
 import { useSession } from '@/hooks/useSession';
 import type { Rol } from '@/lib/types';
 
@@ -19,11 +18,7 @@ export function RutaProtegida({ rol, children }: { rol: Rol; children: ReactNode
   const { listo, usuario } = useSession();
 
   if (!listo) {
-    return (
-      <Pantalla>
-        <Cargando />
-      </Pantalla>
-    );
+    return <PantallaCarga />;
   }
   if (!usuario) return <Redirect href="/login" />;
   if (usuario.rol !== rol) return <View style={{ flex: 1 }}><PaginaError codigo={403} /></View>;

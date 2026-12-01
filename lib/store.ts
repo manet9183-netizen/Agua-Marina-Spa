@@ -14,6 +14,12 @@ import type { DbState } from './types';
  * es una promesa; el layout raíz espera a `hidratado` antes de quitar la pantalla de carga.
  */
 const CLAVE = 'aguamarina.db';
+const CLAVE_MANTENER = 'aguamarina.mantenerSesion';
+
+/** "Mantener sesión iniciada": sin esto, al reabrir la app (modo servidor) se pide iniciar sesión otra vez. */
+export function guardarMantenerSesion(v: boolean) {
+  (v ? AsyncStorage.setItem(CLAVE_MANTENER, '1') : AsyncStorage.removeItem(CLAVE_MANTENER)).catch(() => undefined);
+}
 
 let estado: DbState = modoRemoto ? crearVacio() : crearSeed();
 const oyentes = new Set<() => void>();
@@ -52,6 +58,10 @@ export async function hidratar() {
     }
   } catch {
     // JSON corrupto o almacenamiento no disponible → se usa el seed.
+  }
+  if (modoRemoto && base.sesion) {
+    const mantener = await AsyncStorage.getItem(CLAVE_MANTENER).catch(() => null);
+    if (mantener !== '1') base = { ...base, sesion: null };
   }
   estado = { ...base, hidratado: true, revision: estado.revision + 1 };
   oyentes.forEach((o) => o());
