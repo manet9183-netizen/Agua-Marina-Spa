@@ -24,7 +24,10 @@ export interface Usuario {
   apellido: string;
   correo: string;
   telefono?: string;
-  /** Hash PBKDF2 con sal (ver lib/hash.ts). El backend real usa bcrypt. Nunca la contraseña en claro. */
+  correoVerificado?: boolean;
+  /** Foto de perfil (data URI). */
+  foto?: string;
+  /** Hash bcrypt (solo lo define el servidor). Nunca la contraseña en claro. */
   passwordHash: string;
   rol: Rol;
   activo: boolean;
@@ -49,6 +52,8 @@ export interface Servicio {
   /** Baja lógica: un servicio con historial no se borra, se desactiva. */
   activo: boolean;
   imagen?: ImagenKey;
+  /** Hasta 6 fotos: clave de una imagen del sitio o foto subida (data URI). */
+  imagenes?: string[];
 }
 
 export interface Producto {
@@ -61,7 +66,8 @@ export interface Producto {
   stockMinimo: number;
   codigoBarras?: string;
   activo: boolean;
-  imagen?: ImagenKey;
+  /** Una sola foto: clave de una imagen del sitio o foto subida (data URI). */
+  imagen?: string;
   /** Insumo de uso interno (guantes, papel…): se inventaría pero no se vende; su mínimo es siempre 1. */
   operativo?: boolean;
 }
@@ -100,6 +106,10 @@ export interface Promocion {
   precioAntes?: number;
   /** Servicio del catálogo al que aplica (opcional). */
   idServicio?: string;
+  /** Servicios relacionados (ids), hasta 6; `idServicio` es el primero. */
+  idServicios?: string[];
+  /** Productos relacionados (ids), hasta 6. */
+  idProductos?: string[];
   /** Último día de vigencia, AAAA-MM-DD (opcional). */
   vigenciaHasta?: string;
   activa: boolean;
@@ -164,6 +174,24 @@ export interface Contacto {
   correo: string;
   mensaje: string;
   fecha: string;
+}
+
+/** Click & collect: la clienta aparta productos en la web; aquí la administradora confirma el pago al entregarlos. */
+export type EstadoApartado = 'Pendiente' | 'Entregado' | 'Cancelado' | 'Vencido';
+export interface LineaApartado { idItem: string; nombre: string; cantidad: number; precioUnitario: number }
+export interface Apartado {
+  id: string;
+  idUsuario: string;
+  lineas: LineaApartado[];
+  total: number;
+  estado: EstadoApartado;
+  creadoEn: string;
+  /** Pasado este momento la reserva se libera. */
+  venceEn: string;
+  resueltoEn?: string;
+  idVenta?: string;
+  nota?: string;
+  cliente?: { nombre: string; correo?: string; telefono?: string };
 }
 
 /** Estado completo de la "base de datos" mock. */

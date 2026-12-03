@@ -21,7 +21,7 @@ const TEXTOS: Record<CodigoError, { cifra: string; titulo: string; detalle: stri
   429: { cifra: '429', titulo: 'Demasiados intentos', detalle: 'Hiciste muchas solicitudes seguidas. Espera un momento e inténtalo de nuevo.' },
   500: { cifra: '500', titulo: 'Algo salió mal de nuestro lado', detalle: 'No pudimos mostrar esta pantalla. Tus datos están a salvo. Intenta de nuevo; si sigue igual, avísanos.' },
   503: { cifra: '503', titulo: 'Estamos en mantenimiento', detalle: 'El servicio no está disponible por un momento. Vuelve a intentarlo en unos minutos.' },
-  0: { cifra: '···', titulo: 'Sin conexión', detalle: 'No pudimos comunicarnos con el servidor. Revisa tu internet e inténtalo otra vez.' },
+  0: { cifra: '···', titulo: 'Sin conexión', detalle: 'No pudimos conectarnos. Revisa tu internet e inténtalo otra vez.' },
 };
 
 export const codigoValido = (n: number): CodigoError => (n in TEXTOS ? (n as CodigoError) : 500);

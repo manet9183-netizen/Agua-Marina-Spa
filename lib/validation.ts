@@ -24,6 +24,17 @@ export function validarCorreo(valor: string): string | undefined {
   if (!CORREO.test(v)) return 'Escribe un correo válido (ej. hola@ejemplo.com).';
 }
 
+/** Deja solo los dígitos ("351 225 2112" → "3512252112"). Es lo que se guarda. */
+export const soloDigitos = (valor: string) => valor.replace(/\D/g, '');
+
+/** Formato de lectura: "351 225 2112" (grupos de 3; el último toma el resto). */
+export function formatearTelefono(valor: string): string {
+  const d = soloDigitos(valor).slice(0, 15);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)} ${d.slice(3)}`;
+  return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
+}
+
 export function validarTelefono(valor: string): string | undefined {
   const v = valor.trim();
   if (!v) return undefined; // opcional

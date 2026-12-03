@@ -1,14 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { modoRemoto } from './config';
-import { VERSION_DB, crearSeed, crearVacio } from './seed';
+import { VERSION_DB, crearVacio } from './estado';
 import type { DbState } from './types';
 
 /**
- * Store global mínimo (patrón "external store" de React) que hace de BASE DE DATOS mock
- * mientras no se use el backend Node.js/MySQL del diseño. Misma API que la versión web
- * (`useDb`, `setEstado`, `hidratar`…) para que `lib/api.ts` y las pantallas sean casi idénticas.
+ * Store global mínimo (patrón "external store" de React): guarda la sesión, la configuración vigente y un
+ * contador de revisión que avisa a las pantallas cuándo volver a pedir sus datos a la API.
  *
  * PERSISTENCIA: AsyncStorage (en la web era localStorage). Es asíncrona, así que `hidratar()`
  * es una promesa; el layout raíz espera a `hidratado` antes de quitar la pantalla de carga.
@@ -21,7 +19,7 @@ export function guardarMantenerSesion(v: boolean) {
   (v ? AsyncStorage.setItem(CLAVE_MANTENER, '1') : AsyncStorage.removeItem(CLAVE_MANTENER)).catch(() => undefined);
 }
 
-let estado: DbState = modoRemoto ? crearVacio() : crearSeed();
+let estado: DbState = crearVacio();
 const oyentes = new Set<() => void>();
 
 export const getEstado = () => estado;
@@ -57,19 +55,14 @@ export async function hidratar() {
       if (guardado.version === VERSION_DB) base = guardado;
     }
   } catch {
-    // JSON corrupto o almacenamiento no disponible → se usa el seed.
+    // JSON corrupto o almacenamiento no disponible → se parte de cero.
   }
-  if (modoRemoto && base.sesion) {
+  if (base.sesion) {
     const mantener = await AsyncStorage.getItem(CLAVE_MANTENER).catch(() => null);
     if (mantener !== '1') base = { ...base, sesion: null };
   }
   estado = { ...base, hidratado: true, revision: estado.revision + 1 };
   oyentes.forEach((o) => o());
-}
-
-/** Borra todo y vuelve a los datos de demostración (útil en pruebas). */
-export function reiniciarDatos() {
-  setEstado({ ...(modoRemoto ? crearVacio() : crearSeed()), hidratado: true });
 }
 
 /** Cierra la sesión local (la sesión del servidor caducó o fue revocada). */

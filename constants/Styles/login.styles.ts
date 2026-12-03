@@ -25,6 +25,8 @@ export const loginStyles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2dfe6',
     borderRadius: 20,
     padding: 20,
   },
@@ -81,7 +83,7 @@ export const loginStyles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ccc',
+    borderColor: '#c9c6cf',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,

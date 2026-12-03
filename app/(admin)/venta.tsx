@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { BuscadorClienta } from '@/components/BuscadorClienta';
 import { EscanerCodigo } from '@/components/EscanerCodigo';
 import { Icono } from '@/components/Icono';
 import { Pantalla } from '@/components/Pantalla';
@@ -12,7 +13,7 @@ import { Cargando, Notice } from '@/components/ui/Feedback';
 import { Card, Columnas, PageHeader } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
 import { useAsync } from '@/hooks/useAsync';
-import { ApiError, obtenerCatalogo, obtenerVentasRecientes, registrarVenta } from '@/lib/api';
+import { ApiError, obtenerCatalogo, obtenerVentasRecientes, registrarVenta, type ClienteBusqueda } from '@/lib/api';
 import { dinero } from '@/lib/format';
 import { useDb } from '@/lib/store';
 import type { MetodoPago, Producto, Venta, VentaConCliente } from '@/lib/types';
@@ -43,8 +44,9 @@ export default function PuntoDeVenta() {
   const { datos, cargando } = useAsync(() => obtenerCatalogo(), [db.revision]);
   const [busqueda, setBusqueda] = useState('');
   const [lineas, setLineas] = useState<Linea[]>([]);
-  const [correo, setCorreo] = useState('');
-  const [nombre, setNombre] = useState('');
+  // Cliente: se escribe nombre o correo y se elige de la lista; al elegir una clienta quedan listos su correo y teléfono para el ticket.
+  const [textoCliente, setTextoCliente] = useState('');
+  const [cliente, setCliente] = useState<ClienteBusqueda | null>(null);
   const [metodo, setMetodo] = useState<MetodoPago>('Efectivo');
   const [error, setError] = useState<string>();
   const [enviando, setEnviando] = useState(false);
@@ -71,7 +73,7 @@ export default function PuntoDeVenta() {
   };
 
   const agregar = (c: (typeof coincidencias)[number]) => {
-    if (c.agotado) return setError(`"${c.nombre}" está agotado: no se puede vender (RNB-07).`);
+    if (c.agotado) return setError(`"${c.nombre}" está agotado: no se puede vender.`);
     setError(undefined);
     setLineas((prev) => {
       const ya = prev.find((l) => l.idItem === c.id && l.tipo === c.tipo);
@@ -96,17 +98,23 @@ export default function PuntoDeVenta() {
     setError(undefined);
     setEnviando(true);
     try {
+      const escribeCorreo = !cliente && textoCliente.includes('@');
       const r = await registrarVenta({
         lineas: lineas.map((l) => ({ tipo: l.tipo, idItem: l.idItem, cantidad: l.cantidad })),
         metodoPago: metodo,
-        correoCliente: correo,
-        nombreCliente: nombre,
+        correoCliente: cliente?.correo ?? (escribeCorreo ? textoCliente.trim() : ''),
+        nombreCliente: cliente || escribeCorreo ? '' : textoCliente,
       });
       setResultado(r);
-      setTicket({ venta: r.venta, cliente: nombre.trim() || undefined, correo: correo.trim() || undefined });
+      setTicket({
+        venta: r.venta,
+        cliente: cliente ? `${cliente.nombre} ${cliente.apellido}`.trim() : escribeCorreo ? undefined : textoCliente.trim() || undefined,
+        correo: cliente?.correo ?? (escribeCorreo ? textoCliente.trim() : undefined),
+        telefono: cliente?.telefono,
+      });
       setLineas([]);
-      setCorreo('');
-      setNombre('');
+      setCliente(null);
+      setTextoCliente('');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudo registrar la venta.');
     } finally {
@@ -174,8 +182,7 @@ export default function PuntoDeVenta() {
             ))}
 
             <View style={{ height: 8 }} />
-            <Field etiqueta="Cliente (opcional) · correo de su cuenta" autoCapitalize="none" keyboardType="email-address" value={correo} onChangeText={setCorreo} placeholder="Buscar por correo" />
-            {!correo.trim() ? <Field etiqueta="o solo el nombre" value={nombre} onChangeText={setNombre} placeholder="Escribir nombre" /> : null}
+            <BuscadorClienta texto={textoCliente} onTexto={setTextoCliente} cliente={cliente} onCliente={setCliente} />
             <Text style={styles.etiqueta}>Método de pago</Text>
             <View style={styles.chips}>
               {METODOS.map((m) => <Chip key={m} texto={m} activo={metodo === m} onPress={() => setMetodo(m)} />)}

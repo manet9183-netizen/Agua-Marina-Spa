@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
@@ -11,6 +12,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * son SOLO un indicador de que la información viene en camino.
  *
  * `recargar()` (reintento manual) CONSERVA los datos visibles y marca `actualizando`.
+ * Al volver a una pestaña que ya estaba montada también se piden de nuevo (conservando lo que se ve): así una cita, un apartado
+ * o una venta hecha desde la web aparecen sin tener que deslizar para actualizar.
  * También descarta respuestas de peticiones viejas (condición de carrera al cambiar rápido de fecha).
  */
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
@@ -42,6 +45,18 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 
   useEffect(() => cargar(false), [cargar]);
   const recargar = useCallback(() => cargar(true), [cargar]);
+
+  // Al volver a la pantalla (cambiar de pestaña, cerrar un modal de otra) se refresca en silencio; la primera vez ya la carga el efecto de arriba.
+  // Se lee `cargar` desde una ref para que cambiar de dependencias NO dispare este efecto (eso ya lo hace el de arriba).
+  const primera = useRef(true);
+  const ultimaCarga = useRef(cargar);
+  useEffect(() => { ultimaCarga.current = cargar; }, [cargar]);
+  useFocusEffect(
+    useCallback(() => {
+      if (primera.current) { primera.current = false; return; }
+      ultimaCarga.current(true);
+    }, []),
+  );
 
   return { datos, error, cargando, recargar, actualizando: cargando && datos !== null };
 }

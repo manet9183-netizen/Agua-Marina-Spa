@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BuscadorClienta } from '@/components/BuscadorClienta';
 import { Pantalla } from '@/components/Pantalla';
 import { RutaProtegida } from '@/components/RutaProtegida';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +12,7 @@ import { Cargando, Notice } from '@/components/ui/Feedback';
 import { Card } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
 import { useAsync } from '@/hooks/useAsync';
-import { ApiError, agendarCitaAdmin, obtenerCatalogo, obtenerHorariosDisponibles } from '@/lib/api';
+import { ApiError, agendarCitaAdmin, obtenerCatalogo, obtenerHorariosDisponibles, type ClienteBusqueda } from '@/lib/api';
 import { claveDia, desdeClaveYHora, formatoFechaCorta, formatoFechaLarga, proximosDias } from '@/lib/dates';
 import { dinero, duracion } from '@/lib/format';
 import { useDb } from '@/lib/store';
@@ -29,9 +30,10 @@ export default function AgendarCita() {
 function Formulario() {
   const router = useRouter();
   const db = useDb();
-  const [correo, setCorreo] = useState('');
-  const [nombre, setNombre] = useState('');
+  const [textoCliente, setTextoCliente] = useState('');
+  const [cliente, setCliente] = useState<ClienteBusqueda | null>(null);
   const [telefono, setTelefono] = useState('');
+  const escribeCorreo = !cliente && textoCliente.includes('@');
   const [ids, setIds] = useState<string[]>([]);
   const [fecha, setFecha] = useState(claveDia(new Date()));
   const [horaElegida, setHora] = useState<string | null>(null);
@@ -61,7 +63,7 @@ function Formulario() {
     setEnviando(true);
     setError(undefined);
     try {
-      await agendarCitaAdmin({ dia: fecha, hora, servicios: ids, correoCliente: correo, nombre, telefono });
+      await agendarCitaAdmin({ dia: fecha, hora, servicios: ids, correoCliente: cliente?.correo ?? (escribeCorreo ? textoCliente.trim() : ''), nombre: cliente || escribeCorreo ? '' : textoCliente, telefono: cliente || escribeCorreo ? '' : telefono });
       router.back();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -79,14 +81,9 @@ function Formulario() {
     <Pantalla>
       <View style={{ gap: 16 }}>
         <Card style={{ gap: 4 }}>
-          <Text style={styles.paso}>1 · Clienta</Text>
-          <Field etiqueta="Correo de su cuenta (opcional)" autoCapitalize="none" keyboardType="email-address" value={correo} onChangeText={setCorreo} placeholder="Buscar por correo" />
-          {!correo.trim() ? (
-            <>
-              <Field etiqueta="o solo el nombre" value={nombre} onChangeText={setNombre} placeholder="Nombre de la clienta" />
-              <Field etiqueta="Teléfono (opcional)" keyboardType="phone-pad" value={telefono} onChangeText={setTelefono} />
-            </>
-          ) : null}
+          <Text style={styles.paso}>1 · Cliente</Text>
+          <BuscadorClienta texto={textoCliente} onTexto={setTextoCliente} cliente={cliente} onCliente={setCliente} etiqueta="Cliente · nombre o correo" />
+          {!cliente && !escribeCorreo ? <Field etiqueta="Teléfono (opcional)" keyboardType="phone-pad" value={telefono} onChangeText={setTelefono} /> : null}
         </Card>
 
         <Card style={{ gap: 12 }}>

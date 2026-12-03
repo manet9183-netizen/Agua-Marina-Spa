@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icono } from '@/components/Icono';
 import { Button } from '@/components/ui/Button';
@@ -41,29 +41,43 @@ export function TicketModal({ venta, cliente, correoInicial = '', telefonoInicia
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onCerrar}>
-      <ScrollView style={styles.raiz} contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-        <Text style={styles.titulo}>Ticket de la venta</Text>
-        <View style={styles.papel}>
-          <Text style={styles.ticket}>{texto}</Text>
+    <Modal visible transparent animationType="fade" onRequestClose={onCerrar}>
+      <KeyboardAvoidingView style={styles.fondo} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable accessibilityLabel="Cerrar" style={StyleSheet.absoluteFill} onPress={onCerrar} />
+        <View style={styles.caja}>
+          <View style={styles.cabecera}>
+            <Text style={styles.titulo}>Ticket de la venta</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} onPress={onCerrar} style={styles.x}>
+              <Text style={styles.xTexto}>✕</Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+            <View style={styles.papel}>
+              <Text style={styles.ticket}>{texto}</Text>
+            </View>
+            {error ? <Notice tipo="error">{error}</Notice> : null}
+            <Field etiqueta="WhatsApp del cliente (10 dígitos)" keyboardType="phone-pad" value={telefono} onChangeText={setTelefono} maxLength={15} />
+            <Button bloque titulo="Enviar por WhatsApp" icono={(c) => <Icono ios="message.fill" material="chat" color={c} size={20} />} onPress={whatsapp} />
+            <View style={{ height: 16 }} />
+            <Field etiqueta="Correo del cliente" keyboardType="email-address" autoCapitalize="none" value={correo} onChangeText={setCorreo} />
+            <Button bloque variante="secundario" titulo="Enviar por correo" icono={(c) => <Icono ios="envelope.fill" material="mail" color={c} size={20} />} onPress={email} />
+            <View style={{ height: 16 }} />
+            <Button bloque variante="fantasma" titulo="No enviar ticket" onPress={onCerrar} />
+          </ScrollView>
         </View>
-        {error ? <Notice tipo="error">{error}</Notice> : null}
-        <Field etiqueta="WhatsApp del cliente (10 dígitos)" keyboardType="phone-pad" value={telefono} onChangeText={setTelefono} maxLength={15} />
-        <Button bloque titulo="Enviar por WhatsApp" icono={(c) => <Icono ios="message.fill" material="chat" color={c} size={20} />} onPress={whatsapp} />
-        <View style={{ height: 16 }} />
-        <Field etiqueta="Correo del cliente" keyboardType="email-address" autoCapitalize="none" value={correo} onChangeText={setCorreo} />
-        <Button bloque variante="secundario" titulo="Enviar por correo" icono={(c) => <Icono ios="envelope.fill" material="mail" color={c} size={20} />} onPress={email} />
-        <View style={{ height: 16 }} />
-        <Button bloque variante="fantasma" titulo="No enviar ticket" onPress={onCerrar} />
-      </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  raiz: { flex: 1, backgroundColor: colors.fondoClaro },
-  contenido: { padding: 20, paddingTop: 56, paddingBottom: 48 },
-  titulo: { fontSize: 24, fontWeight: 'bold', color: colors.texto, marginBottom: 16 },
+  fondo: { flex: 1, backgroundColor: 'rgba(8,6,14,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  caja: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: colors.fondoClaro, borderRadius: radius.tarjeta, overflow: 'hidden' },
+  cabecera: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
+  titulo: { fontSize: 20, fontWeight: 'bold', color: colors.texto, flex: 1 },
+  x: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  xTexto: { fontSize: 18, color: colors.textoSecundario },
+  contenido: { paddingHorizontal: 20, paddingBottom: 24, paddingTop: 8 },
   papel: { backgroundColor: colors.superficie, borderRadius: radius.tarjeta, padding: 18, marginBottom: 20, borderWidth: 1, borderColor: colors.borde },
   ticket: { fontFamily: 'monospace', fontSize: 13, color: colors.texto, lineHeight: 20 },
 });
