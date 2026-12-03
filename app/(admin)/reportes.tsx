@@ -26,17 +26,17 @@ import { useDb } from '@/lib/store';
  *  - Solo lectura. La administradora es la única con acceso (ruta protegida + API).
  */
 const FORMATO = /^\d{4}-\d{2}-\d{2}$/;
-const hoy = new Date();
-const mesIni = (m: number) => new Date(hoy.getFullYear(), hoy.getMonth() + m, 1);
-const mesFin = (m: number) => new Date(hoy.getFullYear(), hoy.getMonth() + m + 1, 0);
+// "Hoy" se calcula cada vez (no una sola al abrir la app) y los periodos terminan HOY: lo de hoy cuenta en los reportes.
+const mesIni = (m: number) => { const h = new Date(); return new Date(h.getFullYear(), h.getMonth() + m, 1); };
+const mesFin = (m: number) => { const h = new Date(); return new Date(h.getFullYear(), h.getMonth() + m + 1, 0); };
 
 const ATAJOS: { id: string; texto: string; rango: () => [Date, Date] }[] = [
-  { id: 'mes', texto: 'Este mes', rango: () => [mesIni(0), sumarDias(hoy, -1)] },
+  { id: 'mes', texto: 'Este mes', rango: () => [mesIni(0), new Date()] },
   { id: 'mespas', texto: 'Mes pasado', rango: () => [mesIni(-1), mesFin(-1)] },
-  { id: '30', texto: 'Últimos 30 días', rango: () => [sumarDias(hoy, -30), sumarDias(hoy, -1)] },
-  { id: '90', texto: 'Últimos 90 días', rango: () => [sumarDias(hoy, -90), sumarDias(hoy, -1)] },
-  { id: 'anio', texto: 'Este año', rango: () => [new Date(hoy.getFullYear(), 0, 1), sumarDias(hoy, -1)] },
-  { id: 'aniopas', texto: 'Año pasado', rango: () => [new Date(hoy.getFullYear() - 1, 0, 1), new Date(hoy.getFullYear() - 1, 11, 31)] },
+  { id: '30', texto: 'Últimos 30 días', rango: () => [sumarDias(new Date(), -29), new Date()] },
+  { id: '90', texto: 'Últimos 90 días', rango: () => [sumarDias(new Date(), -89), new Date()] },
+  { id: 'anio', texto: 'Este año', rango: () => [new Date(new Date().getFullYear(), 0, 1), new Date()] },
+  { id: 'aniopas', texto: 'Año pasado', rango: () => [new Date(new Date().getFullYear() - 1, 0, 1), new Date(new Date().getFullYear() - 1, 11, 31)] },
 ];
 const COMPARACIONES: { id: Comparacion; texto: string }[] = [
   { id: 'anterior', texto: 'vs periodo anterior' },
@@ -57,8 +57,8 @@ export default function Reportes() {
   const db = useDb();
   const { esMovil, esEscritorio } = useLayout();
   const [atajo, setAtajo] = useState('30');
-  const [desde, setDesde] = useState(claveDia(sumarDias(hoy, -30)));
-  const [hasta, setHasta] = useState(claveDia(sumarDias(hoy, -1)));
+  const [desde, setDesde] = useState(() => claveDia(sumarDias(new Date(), -29)));
+  const [hasta, setHasta] = useState(() => claveDia(new Date()));
   const [comparar, setComparar] = useState<Comparacion>('anterior');
   const [categoria, setCategoria] = useState<Categoria>('todo');
   const ver = (...cats: Categoria[]) => categoria === 'todo' || cats.includes(categoria);
